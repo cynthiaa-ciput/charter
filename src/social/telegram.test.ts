@@ -321,4 +321,7 @@ test('telegramClient stops an endless answer at the cap instead of buffering it 
   const declared = (async () =>
     new Response(JSON.stringify({ ok: true, result: [] }), { headers: { 'content-length': String(64 * 1024 * 1024) } })) as unknown as typeof fetch;
   await assert.rejects(telegramClient('tok', '42', declared).updates(), /telegram getUpdates: bad response/, 'a declared length over the cap is refused before reading');
+  const respelled = (async () =>
+    new Response(JSON.stringify({ ok: true, result: [] }), { headers: { 'content-encoding': 'Identity', 'content-length': String(64 * 1024 * 1024) } })) as unknown as typeof fetch;
+  await assert.rejects(telegramClient('tok', '42', respelled).updates(), /telegram getUpdates: bad response/, 'a respelled Identity encoding still refuses a declared length over the cap before reading');
 });
