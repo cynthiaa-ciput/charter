@@ -151,3 +151,12 @@ test('an endless X answer is stopped at the cap instead of buffered whole, and a
     new Response(JSON.stringify({ data: { id: '1' } }), { headers: { 'content-length': String(64 * 1024 * 1024), 'content-encoding': 'Identity' } })) as unknown as typeof fetch;
   await assert.rejects(new XClient(keys, respelled).post('hi'), (e: unknown) => e instanceof XError && e.status === 502);
 });
+
+test('a timed-out X answer is an XError with status 504, not a raw TimeoutError', async () => {
+  const timeout = () => new DOMException('The operation timed out', 'TimeoutError');
+  const fetchTimesOut = (async () => { throw timeout(); }) as unknown as typeof fetch;
+  await assert.rejects(new XClient(keys, fetchTimesOut).post('hi'), (e: unknown) => e instanceof XError && e.status === 504);
+  const bodyTimesOut = (async () =>
+    new Response(new ReadableStream<Uint8Array>({ pull(controller) { controller.error(timeout()); } }), { status: 200 })) as unknown as typeof fetch;
+  await assert.rejects(new XClient(keys, bodyTimesOut).post('hi'), (e: unknown) => e instanceof XError && e.status === 504);
+});

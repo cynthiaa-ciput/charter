@@ -91,7 +91,15 @@ async function answerText(res: Response, cap: number): Promise<{ text: string; o
   const chunks: Uint8Array[] = [];
   let size = 0;
   for (;;) {
-    const { done, value } = await reader.read();
+    let done: boolean;
+    let value: Uint8Array | undefined;
+    try {
+      ({ done, value } = await reader.read());
+    } catch (error) {
+      await reader.cancel().catch(() => undefined);
+      throw error;
+    }
+    if (value === undefined) break;
     if (done) break;
     if (size + value.length > cap) {
       const keep = value.subarray(0, cap - size);
@@ -124,17 +132,29 @@ export class XClient {
     const qs = new URLSearchParams(query).toString();
     const headers: Record<string, string> = { Authorization: auth };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
-    const res = await this.fetchFn(qs ? `${url}?${qs}` : url, {
-      method,
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(20_000),
-    });
-    if (!res.ok) {
-      const detail = (await answerText(res, MAX_ERROR_BYTES).catch(() => ({ text: '', over: false }))).text.slice(0, 200);
-      throw new XError(`X ${method} ${path} failed with ${res.status}: ${detail}`, res.status);
+    let res: Response;
+    let answer: { text: string; over: boolean };
+    try {
+      res = await this.fetchFn(qs ? `${url}?${qs}` : url, {
+        method,
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: AbortSignal.timeout(20_000),
+      });
+      if (!res.ok) {
+        const detail = (await answerText(res, MAX_ERROR_BYTES).catch((error: unknown) => {
+          if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) throw error;
+          return { text: '', over: false };
+        })).text.slice(0, 200);
+        throw new XError(`X ${method} ${path} failed with ${res.status}: ${detail}`, res.status);
+      }
+      answer = await answerText(res, MAX_ANSWER_BYTES);
+    } catch (error) {
+      if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) {
+        throw new XError(`X ${method} ${path} timed out after 20s`, 504);
+      }
+      throw error;
     }
-    const answer = await answerText(res, MAX_ANSWER_BYTES);
     if (answer.over) throw new XError(`X ${method} ${path} answered past ${MAX_ANSWER_BYTES} bytes`, 502);
     return JSON.parse(answer.text) as unknown;
   }
