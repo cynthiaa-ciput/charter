@@ -82,7 +82,7 @@ const MAX_ERROR_BYTES = 64 * 1024;
 async function answerText(res: Response, cap: number): Promise<{ text: string; over: boolean }> {
   const declared = Number(res.headers.get('content-length'));
   const encoding = res.headers.get('content-encoding');
-  if ((!encoding || encoding.toLowerCase() === 'identity') && Number.isFinite(declared) && declared > cap) {
+  if ((!encoding || encoding.trim().toLowerCase() === 'identity') && Number.isFinite(declared) && declared > cap) {
     await res.body?.cancel().catch(() => undefined);
     return { text: '', over: true };
   }
@@ -142,10 +142,9 @@ export class XClient {
         signal: AbortSignal.timeout(20_000),
       });
       if (!res.ok) {
-        const detail = (await answerText(res, MAX_ERROR_BYTES).catch((error: unknown) => {
-          if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) throw error;
-          return { text: '', over: false };
-        })).text.slice(0, 200);
+        // The status is the signal; a slow or broken error body must not
+        // mask it (429 stays 429) behind a timeout classification.
+        const detail = (await answerText(res, MAX_ERROR_BYTES).catch(() => ({ text: '', over: false }))).text.slice(0, 200);
         throw new XError(`X ${method} ${path} failed with ${res.status}: ${detail}`, res.status);
       }
       answer = await answerText(res, MAX_ANSWER_BYTES);
@@ -156,7 +155,11 @@ export class XClient {
       throw error;
     }
     if (answer.over) throw new XError(`X ${method} ${path} answered past ${MAX_ANSWER_BYTES} bytes`, 502);
-    return JSON.parse(answer.text) as unknown;
+    try {
+      return JSON.parse(answer.text) as unknown;
+    } catch {
+      throw new XError(`X ${method} ${path} answered with unreadable JSON`, 502);
+    }
   }
 
   async post(text: string, replyTo?: string): Promise<string> {
