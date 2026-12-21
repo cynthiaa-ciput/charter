@@ -341,4 +341,10 @@ test('telegramClient clamps a non-finite or negative long-poll timeout instead o
   assert.ok(urls[3].includes('timeout=0&') || urls[3].endsWith('timeout=0'), 'a fractional timeout floors to integer seconds');
   assert.deepEqual(await telegramClient('tok', '42', ok).updates(undefined, 30.5), []);
   assert.ok(urls[4].includes('timeout=30'), '30.5 floors to 30');
+  for (const badOffset of [Number.NaN, -1, 1.5]) {
+    assert.deepEqual(await telegramClient('tok', '42', ok).updates(badOffset), []);
+  }
+  assert.ok(urls.slice(5, 8).every((u) => !u.includes('offset=')), 'a non-finite, negative, or fractional offset is omitted');
+  assert.deepEqual(await telegramClient('tok', '42', ok).updates(42), []);
+  assert.ok(urls[8].includes('offset=42'), 'a valid offset is sent');
 });
