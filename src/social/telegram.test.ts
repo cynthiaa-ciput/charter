@@ -325,3 +325,16 @@ test('telegramClient stops an endless answer at the cap instead of buffering it 
     new Response(JSON.stringify({ ok: true, result: [] }), { headers: { 'content-encoding': 'Identity', 'content-length': String(64 * 1024 * 1024) } })) as unknown as typeof fetch;
   await assert.rejects(telegramClient('tok', '42', respelled).updates(), /telegram getUpdates: bad response/, 'a respelled Identity encoding still refuses a declared length over the cap before reading');
 });
+
+test('telegramClient clamps a non-finite or negative long-poll timeout instead of throwing', async () => {
+  const urls: string[] = [];
+  const ok = (async (url: string) => {
+    urls.push(url);
+    return new Response(JSON.stringify({ ok: true, result: [] }));
+  }) as unknown as typeof fetch;
+  for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, -5]) {
+    assert.deepEqual(await telegramClient('tok', '42', ok).updates(undefined, bad), []);
+  }
+  assert.equal(urls.length, 3);
+  assert.ok(urls.every((u) => u.includes('timeout=30')), 'the stated timeout falls back to the default');
+});

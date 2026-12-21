@@ -75,9 +75,10 @@ export function telegramClient(token: string, chatId: string, fetchFn: typeof fe
       );
     },
     async updates(offset, timeoutS = 30) {
-      const q = new URLSearchParams({ timeout: String(timeoutS) });
+      const waitS = Number.isFinite(timeoutS) && timeoutS >= 0 ? Math.min(timeoutS, 86_400) : 30;
+      const q = new URLSearchParams({ timeout: String(waitS) });
       if (offset !== undefined) q.set('offset', String(offset));
-      const body = (await call('getUpdates', undefined, `?${q}`, (timeoutS + 15) * 1000)) as { ok?: boolean; result?: unknown };
+      const body = (await call('getUpdates', undefined, `?${q}`, (waitS + 15) * 1000)) as { ok?: boolean; result?: unknown };
       if (!body || body.ok !== true || !Array.isArray(body.result)) throw new Error('telegram getUpdates: not ok');
       const out: TgUpdate[] = [];
       for (const u of body.result as Array<Record<string, any>>) {
