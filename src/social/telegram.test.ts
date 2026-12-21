@@ -337,4 +337,8 @@ test('telegramClient clamps a non-finite or negative long-poll timeout instead o
   }
   assert.equal(urls.length, 3);
   assert.ok(urls.every((u) => u.includes('timeout=30')), 'the stated timeout falls back to the default');
+  assert.deepEqual(await telegramClient('tok', '42', ok).updates(undefined, 0.5), []);
+  assert.ok(urls[3].includes('timeout=0&') || urls[3].endsWith('timeout=0'), 'a fractional timeout floors to integer seconds');
+  assert.deepEqual(await telegramClient('tok', '42', ok).updates(undefined, 30.5), []);
+  assert.ok(urls[4].includes('timeout=30'), '30.5 floors to 30');
 });

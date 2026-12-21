@@ -75,7 +75,7 @@ export function telegramClient(token: string, chatId: string, fetchFn: typeof fe
       );
     },
     async updates(offset, timeoutS = 30) {
-      const waitS = Number.isFinite(timeoutS) && timeoutS >= 0 ? Math.min(timeoutS, 86_400) : 30;
+      const waitS = Number.isFinite(timeoutS) && timeoutS >= 0 ? Math.min(Math.floor(timeoutS), 86_400) : 30;
       const q = new URLSearchParams({ timeout: String(waitS) });
       if (offset !== undefined) q.set('offset', String(offset));
       const body = (await call('getUpdates', undefined, `?${q}`, (waitS + 15) * 1000)) as { ok?: boolean; result?: unknown };
