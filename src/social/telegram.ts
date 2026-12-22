@@ -94,6 +94,8 @@ export function telegramClient(token: string, chatId: string, fetchFn: typeof fe
         throw new Error('telegram getUpdates: answer over the cap; the offset was not advanced, so the same batch will be redelivered');
       if (e instanceof Error && e.message === 'over the cap')
         throw new Error(`telegram ${method}: answer over the cap; the message may already have been sent`);
+      if (e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError'))
+        throw new Error(`telegram ${method}: timed out${method === 'getUpdates' ? '; the offset was not advanced' : '; the message may already have been sent'}`);
       throw new Error(`telegram ${method}: bad response`);
     }
   }
