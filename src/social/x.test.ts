@@ -126,6 +126,7 @@ test('an endless X answer is stopped at the cap instead of buffered whole, and a
     (async () =>
       new Response(
         new ReadableStream<Uint8Array>({
+          type: 'bytes',
           pull(controller) {
             controller.enqueue(new TextEncoder().encode(' '.repeat(16 * 1024)));
           },
@@ -176,9 +177,9 @@ test('an endless X answer is stopped at the cap instead of buffered whole, and a
       cancel: async () => { nonByobFlag.cancelled = true; },
     },
   })) as unknown as typeof fetch;
-  await assert.rejects(new XClient(keys, nonByob).post('hi'), (e: unknown) => e instanceof XError && e.status === 502);
-  assert.equal(nonByobFlag.cancelled, true, 'a non-BYOB body past the cap is cancelled');
-  assert.equal(nonByobFlag.pulled, true, 'a non-BYOB chunk is counted against the cap, only cap bytes retained');
+  await assert.rejects(new XClient(keys, nonByob).post('hi'), (e: unknown) => e instanceof XError && e.status === 502 && /cannot be read within/.test(e.message));
+  assert.equal(nonByobFlag.cancelled, true, 'a non-BYOB body is cancelled unread');
+  assert.equal(nonByobFlag.pulled, undefined, 'no chunk is pulled whole before its length is counted');
 });
 
 test('a timed-out X answer is an XError with status 504, not a raw TimeoutError', async () => {
@@ -192,7 +193,7 @@ test('a timed-out X answer is an XError with status 504, not a raw TimeoutError'
     return !/[\u0000-\u001f\u007f-\u009f]/.test(e.message) && !/[\ud800-\udbff](?![\udc00-\udfff])/.test(e.message);
   });
   const bodyTimesOut = (async () =>
-    new Response(new ReadableStream<Uint8Array>({ pull(controller) { controller.error(timeout()); } }), { status: 200 })) as unknown as typeof fetch;
+    new Response(new ReadableStream<Uint8Array>({ type: 'bytes', pull(controller) { controller.error(timeout()); } }), { status: 200 })) as unknown as typeof fetch;
   await assert.rejects(new XClient(keys, bodyTimesOut).post('hi'), (e: unknown) => e instanceof XError && e.status === 504);
 });
 

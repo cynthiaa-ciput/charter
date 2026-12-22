@@ -79,7 +79,7 @@ const MAX_ANSWER_BYTES = 4 * 1024 * 1024;
 const MAX_ERROR_BYTES = 64 * 1024;
 
 /** `res`'s text up to `cap` bytes, read a chunk at a time instead of buffered whole; `over` past the cap, reader cancelled. */
-async function answerText(res: Response, cap: number): Promise<{ text: string; over: boolean }> {
+async function answerText(res: Response, cap: number): Promise<{ text: string; over: boolean; unreadable?: boolean }> {
   const declaredText = res.headers.get('content-length')?.trim() ?? '';
   const declared = /^\d+$/.test(declaredText) ? BigInt(declaredText) : null;
   const encoding = res.headers.get('content-encoding')?.trim().toLowerCase();
@@ -93,22 +93,23 @@ async function answerText(res: Response, cap: number): Promise<{ text: string; o
   }
   if (!res.body) return { text: '', over: false };
   // A BYOB reader bounds each read itself, so one oversized chunk is
-  // never pulled whole. Without BYOB (a plain stream, not a byte
-  // stream) a default reader counts chunks against the same cap:
-  // only cap bytes are ever retained and the reader is cancelled
-  // once crossed, so a small valid answer still reads instead of
-  // being refused as over-cap.
+  // never pulled whole. A body without BYOB is refused unread
+  // (cancelled) rather than counted after the pull, and reported
+  // unreadable, not over-cap, so the caller does not misdiagnose a
+  // small valid answer as past the cap.
   let reader: {
     read(view?: Uint8Array): Promise<ReadableStreamReadResult<Uint8Array>>;
     cancel(): Promise<void>;
     releaseLock(): void;
   };
-  let byob = true;
   try {
     reader = res.body.getReader({ mode: 'byob' }) as typeof reader;
   } catch {
-    byob = false;
-    reader = res.body.getReader() as typeof reader;
+    await Promise.race([
+      res.body.cancel().catch(() => undefined),
+      new Promise((resolve) => { setTimeout(resolve, 250); }),
+    ]);
+    return { text: '', over: false, unreadable: true };
   }
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -117,7 +118,7 @@ async function answerText(res: Response, cap: number): Promise<{ text: string; o
       let done: boolean;
       let value: Uint8Array | undefined;
       try {
-        ({ done, value } = await reader.read(byob ? new Uint8Array(Math.min(64 * 1024, cap - size + 1)) : undefined));
+        ({ done, value } = await reader.read(new Uint8Array(Math.min(64 * 1024, cap - size + 1))));
       } catch (error) {
         await Promise.race([reader.cancel().catch(() => undefined), new Promise((resolve) => { setTimeout(resolve, 250); })]);
         throw error;
@@ -195,6 +196,8 @@ export class XClient {
       );
     }
     const ambiguous = method !== 'GET';
+    if (answer.unreadable)
+      throw new XError(`X ${method} ${path} answered in a body that cannot be read within ${MAX_ANSWER_BYTES} bytes; the request may already have been processed`, 502, ambiguous);
     if (answer.over)
       throw new XError(`X ${method} ${path} answered past ${MAX_ANSWER_BYTES} bytes; the request may already have been processed`, 502, ambiguous);
     if (!answer.text.trim())
