@@ -43,7 +43,9 @@ async function answerText(res: Response, cap: number): Promise<{ text: string; o
       return { text: new TextDecoder().decode(Buffer.concat(chunks)), over: true };
     }
     size += value.length;
-    chunks.push(value);
+    // Copy: retaining the view would pin its whole 64 KiB read buffer,
+    // so many tiny reads would retain far past the cap.
+    chunks.push(Uint8Array.from(value));
   }
   } finally {
     try { reader.releaseLock(); } catch { /* already released */ }
