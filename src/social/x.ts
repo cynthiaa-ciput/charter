@@ -144,17 +144,21 @@ export class XClient {
       if (!res.ok) {
         // The status is the signal; a slow or broken error body must not
         // mask it (429 stays 429) behind a timeout classification.
-        const detail = (await answerText(res, MAX_ERROR_BYTES).catch(() => ({ text: '', over: false }))).text.slice(0, 200);
+        // The detail reaches logs and Telegram alerts: strip control/format/bidi
+        // characters and truncate on a code-point boundary, never mid-surrogate.
+        const rawDetail = (await answerText(res, MAX_ERROR_BYTES).catch(() => ({ text: '', over: false }))).text;
+        const detail = [...rawDetail.replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u034f\u061c\u180e\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u206f\u2800\ufe00-\ufe0f\ufeff\ufff9-\ufffb]/g, ' ')].slice(0, 200).join('');
         throw new XError(`X ${method} ${path} failed with ${res.status}: ${detail}`, res.status);
       }
       answer = await answerText(res, MAX_ANSWER_BYTES);
     } catch (error) {
       if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) {
-        throw new XError(`X ${method} ${path} timed out after 20s`, 504);
+        throw new XError(`X ${method} ${path} timed out after 20s; the request may already have been processed`, 504);
       }
       throw error;
     }
-    if (answer.over) throw new XError(`X ${method} ${path} answered past ${MAX_ANSWER_BYTES} bytes`, 502);
+    if (answer.over)
+      throw new XError(`X ${method} ${path} answered past ${MAX_ANSWER_BYTES} bytes; the request may already have been processed`, 502);
     try {
       return JSON.parse(answer.text) as unknown;
     } catch {

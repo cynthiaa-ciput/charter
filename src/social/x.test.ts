@@ -156,6 +156,12 @@ test('a timed-out X answer is an XError with status 504, not a raw TimeoutError'
   const timeout = () => new DOMException('The operation timed out', 'TimeoutError');
   const fetchTimesOut = (async () => { throw timeout(); }) as unknown as typeof fetch;
   await assert.rejects(new XClient(keys, fetchTimesOut).post('hi'), (e: unknown) => e instanceof XError && e.status === 504);
+  const forged = (async () =>
+    new Response('bad\n\u001b[31mRED ' + 'x'.repeat(185) + '\u{1f600}tail', { status: 500 })) as unknown as typeof fetch;
+  await assert.rejects(new XClient(keys, forged).post('hi'), (e: unknown) => {
+    if (!(e instanceof XError) || e.status !== 500) return false;
+    return !/[\u0000-\u001f\u007f-\u009f]/.test(e.message) && !/[\ud800-\udbff](?![\udc00-\udfff])/.test(e.message);
+  });
   const bodyTimesOut = (async () =>
     new Response(new ReadableStream<Uint8Array>({ pull(controller) { controller.error(timeout()); } }), { status: 200 })) as unknown as typeof fetch;
   await assert.rejects(new XClient(keys, bodyTimesOut).post('hi'), (e: unknown) => e instanceof XError && e.status === 504);
