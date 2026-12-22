@@ -93,44 +93,53 @@ async function answerText(res: Response, cap: number): Promise<{ text: string; o
   }
   if (!res.body) return { text: '', over: false };
   // A BYOB reader bounds each read itself, so one oversized chunk is
-  // never pulled whole. A default reader ignores the view and would
-  // return the next queued chunk whole, so a body without BYOB is
-  // refused unread instead of counted after the pull.
+  // never pulled whole. Without BYOB (a plain stream, not a byte
+  // stream) a default reader counts chunks against the same cap:
+  // only cap bytes are ever retained and the reader is cancelled
+  // once crossed, so a small valid answer still reads instead of
+  // being refused as over-cap.
   let reader: {
     read(view?: Uint8Array): Promise<ReadableStreamReadResult<Uint8Array>>;
     cancel(): Promise<void>;
     releaseLock(): void;
   };
+  let byob = true;
   try {
     reader = res.body.getReader({ mode: 'byob' }) as typeof reader;
   } catch {
-    await Promise.race([
-      res.body.cancel().catch(() => undefined),
-      new Promise((resolve) => { setTimeout(resolve, 250); }),
-    ]);
-    return { text: '', over: true };
+    byob = false;
+    reader = res.body.getReader() as typeof reader;
   }
   const chunks: Uint8Array[] = [];
   let size = 0;
-  for (;;) {
-    let done: boolean;
-    let value: Uint8Array | undefined;
-    try {
-      ({ done, value } = await reader.read(new Uint8Array(Math.min(64 * 1024, cap - size + 1))));
-    } catch (error) {
-      await Promise.race([reader.cancel().catch(() => undefined), new Promise((resolve) => { setTimeout(resolve, 250); })]);
-      throw error;
+  try {
+    for (;;) {
+      let done: boolean;
+      let value: Uint8Array | undefined;
+      try {
+        ({ done, value } = await reader.read(byob ? new Uint8Array(Math.min(64 * 1024, cap - size + 1)) : undefined));
+      } catch (error) {
+        await Promise.race([reader.cancel().catch(() => undefined), new Promise((resolve) => { setTimeout(resolve, 250); })]);
+        throw error;
+      }
+      if (done) break;
+      if (value === undefined) {
+        // A read that is neither done nor carrying bytes is a
+        // truncated body, not a clean end: never accept the prefix.
+        await Promise.race([reader.cancel().catch(() => undefined), new Promise((resolve) => { setTimeout(resolve, 250); })]);
+        throw new Error('X answer stream ended without a value');
+      }
+      if (size + value.length > cap) {
+        const keep = Uint8Array.from(value.subarray(0, cap - size));
+        if (keep.length) chunks.push(keep);
+        await Promise.race([reader.cancel().catch(() => undefined), new Promise((resolve) => { setTimeout(resolve, 250); })]);
+        return { text: new TextDecoder().decode(Buffer.concat(chunks)), over: true };
+      }
+      size += value.length;
+      chunks.push(value);
     }
-    if (value === undefined) break;
-    if (done) break;
-    if (size + value.length > cap) {
-      const keep = Uint8Array.from(value.subarray(0, cap - size));
-      if (keep.length) chunks.push(keep);
-      await Promise.race([reader.cancel().catch(() => undefined), new Promise((resolve) => { setTimeout(resolve, 250); })]);
-      return { text: new TextDecoder().decode(Buffer.concat(chunks)), over: true };
-    }
-    size += value.length;
-    chunks.push(value);
+  } finally {
+    try { reader.releaseLock(); } catch { /* already released */ }
   }
   // TextDecoder strips a leading BOM, as res.json() did; Buffer.toString keeps it.
   return { text: new TextDecoder().decode(Buffer.concat(chunks)), over: false };
@@ -169,7 +178,7 @@ export class XClient {
         // The detail reaches logs and Telegram alerts: strip control/format/bidi
         // characters and truncate on a code-point boundary, never mid-surrogate.
         const rawDetail = (await answerText(res, MAX_ERROR_BYTES).catch(() => ({ text: '', over: false }))).text;
-        const detail = [...rawDetail.replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u034f\u061c\u180e\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u206f\u2800\ufe00-\ufe0f\ufeff\ufff9-\ufffb]/g, ' ')].slice(0, 200).join('');
+        const detail = [...rawDetail.replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u206f\u2800\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufffb\u{1bca0}-\u{1bca3}\u{1d173}-\u{1d182}\u{e0000}-\u{e007f}\u{e0100}-\u{e01ef}]/gu, ' ')].slice(0, 200).join('');
         throw new XError(`X ${method} ${path} failed with ${res.status}: ${detail}`, res.status);
       }
       answer = await answerText(res, MAX_ANSWER_BYTES);

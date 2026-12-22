@@ -177,8 +177,8 @@ test('an endless X answer is stopped at the cap instead of buffered whole, and a
     },
   })) as unknown as typeof fetch;
   await assert.rejects(new XClient(keys, nonByob).post('hi'), (e: unknown) => e instanceof XError && e.status === 502);
-  assert.equal(nonByobFlag.cancelled, true, 'a non-BYOB body is cancelled unread');
-  assert.equal(nonByobFlag.pulled, undefined, 'no oversized chunk is pulled whole');
+  assert.equal(nonByobFlag.cancelled, true, 'a non-BYOB body past the cap is cancelled');
+  assert.equal(nonByobFlag.pulled, true, 'a non-BYOB chunk is counted against the cap, only cap bytes retained');
 });
 
 test('a timed-out X answer is an XError with status 504, not a raw TimeoutError', async () => {
