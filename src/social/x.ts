@@ -113,6 +113,7 @@ async function answerText(res: Response, cap: number, keepHead = false): Promise
   }
   const chunks: Uint8Array[] = [];
   let size = 0;
+  let empty = 0;
   try {
     for (;;) {
       let done: boolean;
@@ -130,6 +131,18 @@ async function answerText(res: Response, cap: number, keepHead = false): Promise
         await Promise.race([reader.cancel().catch(() => undefined), new Promise((resolve) => { setTimeout(resolve, 250); })]);
         throw new Error('X answer stream ended without a value');
       }
+      if (value.length === 0) {
+        // Empty reads resolve in microtasks: yield so timers run, and
+        // bound them so an endless-empty body fails instead of spinning.
+        if (++empty > 100) {
+          await Promise.race([reader.cancel().catch(() => undefined), new Promise((resolve) => { setTimeout(resolve, 250); })]);
+          return { text: '', over: false, unreadable: true };
+        }
+        await new Promise((resolve) => { setTimeout(resolve, 0); });
+        continue;
+      }
+      empty = 0;
+
       if (size + value.length > cap) {
         const keep = Uint8Array.from(value.subarray(0, cap - size));
         if (keep.length) chunks.push(keep);
