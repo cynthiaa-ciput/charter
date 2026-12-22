@@ -51,7 +51,8 @@ export function telegramClient(token: string, chatId: string, fetchFn: typeof fe
   async function call(method: string, init?: RequestInit, query = '', timeoutMs = 20_000): Promise<unknown> {
     let res: Response;
     try {
-      res = await fetchFn(`${base}/${method}${query}`, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+      const timeout = AbortSignal.timeout(timeoutMs);
+      res = await fetchFn(`${base}/${method}${query}`, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout });
     } catch {
       throw new Error(`telegram ${method}: request failed`);
     }
@@ -63,7 +64,9 @@ export function telegramClient(token: string, chatId: string, fetchFn: typeof fe
       const answer = await answerText(res, MAX_ANSWER_BYTES);
       if (answer.over) throw new Error('over the cap');
       return JSON.parse(answer.text) as unknown;
-    } catch {
+    } catch (e) {
+      if (e instanceof Error && e.message === 'over the cap' && method !== 'getUpdates')
+        throw new Error(`telegram ${method}: answer over the cap; the message may already have been sent`);
       throw new Error(`telegram ${method}: bad response`);
     }
   }
@@ -77,7 +80,9 @@ export function telegramClient(token: string, chatId: string, fetchFn: typeof fe
     async updates(offset, timeoutS = 30) {
       const waitS = Number.isFinite(timeoutS) && timeoutS >= 0 ? Math.min(Math.floor(timeoutS), 86_400) : 30;
       const q = new URLSearchParams({ timeout: String(waitS) });
-      if (offset !== undefined && Number.isSafeInteger(offset) && offset >= 0) q.set('offset', String(offset));
+      // A negative integer offset has defined Telegram meaning (forget pending); a non-integer is a caller bug, said loudly.
+      if (offset !== undefined && !Number.isSafeInteger(offset)) throw new Error('telegram getUpdates: offset must be an integer');
+      if (offset !== undefined) q.set('offset', String(offset));
       const body = (await call('getUpdates', undefined, `?${q}`, (waitS + 15) * 1000)) as { ok?: boolean; result?: unknown };
       if (!body || body.ok !== true || !Array.isArray(body.result)) throw new Error('telegram getUpdates: not ok');
       const out: TgUpdate[] = [];
