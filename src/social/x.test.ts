@@ -166,3 +166,23 @@ test('a timed-out X answer is an XError with status 504, not a raw TimeoutError'
     new Response(new ReadableStream<Uint8Array>({ pull(controller) { controller.error(timeout()); } }), { status: 200 })) as unknown as typeof fetch;
   await assert.rejects(new XClient(keys, bodyTimesOut).post('hi'), (e: unknown) => e instanceof XError && e.status === 504);
 });
+
+test('a transport failure and an empty X answer are XErrors, flagged ambiguous for a mutating call', async () => {
+  const transport = (async () => { throw new TypeError('fetch failed'); }) as unknown as typeof fetch;
+  await assert.rejects(
+    new XClient(keys, transport).post('hi'),
+    (e: unknown) => e instanceof XError && e.status === 502 && e.ambiguous === true,
+    'a non-timeout transport failure is wrapped, not raw',
+  );
+  const empty = (async () => new Response('', { status: 200 })) as unknown as typeof fetch;
+  await assert.rejects(
+    new XClient(keys, empty).post('hi'),
+    (e: unknown) => e instanceof XError && e.status === 502 && e.ambiguous === true && /empty body/.test(e.message),
+    'an empty success body is named, not a bare JSON parse failure',
+  );
+  const timeout = (async () => { throw new DOMException('The operation timed out', 'TimeoutError'); }) as unknown as typeof fetch;
+  await assert.rejects(
+    new XClient(keys, timeout).post('hi'),
+    (e: unknown) => e instanceof XError && e.status === 504 && e.ambiguous === true,
+  );
+});

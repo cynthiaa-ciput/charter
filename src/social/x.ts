@@ -26,7 +26,7 @@ export function costOf(kind: 'post' | 'read', opts: { hasUrl?: boolean; count?: 
 }
 
 export class XError extends Error {
-  constructor(message: string, readonly status: number) {
+  constructor(message: string, readonly status: number, readonly ambiguous = false) {
     super(message);
     this.name = 'XError';
   }
@@ -165,17 +165,26 @@ export class XClient {
       }
       answer = await answerText(res, MAX_ANSWER_BYTES);
     } catch (error) {
+      if (error instanceof XError) throw error;
+      const ambiguous = method !== 'GET';
       if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) {
-        throw new XError(`X ${method} ${path} timed out after 20s; the request may already have been processed`, 504);
+        throw new XError(`X ${method} ${path} timed out after 20s; the request may already have been processed`, 504, ambiguous);
       }
-      throw error;
+      throw new XError(
+        `X ${method} ${path} failed before an answer was read${ambiguous ? '; the request may already have been processed' : ''}`,
+        502,
+        ambiguous,
+      );
     }
+    const ambiguous = method !== 'GET';
     if (answer.over)
-      throw new XError(`X ${method} ${path} answered past ${MAX_ANSWER_BYTES} bytes; the request may already have been processed`, 502);
+      throw new XError(`X ${method} ${path} answered past ${MAX_ANSWER_BYTES} bytes; the request may already have been processed`, 502, ambiguous);
+    if (!answer.text.trim())
+      throw new XError(`X ${method} ${path} answered with an empty body${ambiguous ? '; the request may already have been processed' : ''}`, 502, ambiguous);
     try {
       return JSON.parse(answer.text) as unknown;
     } catch {
-      throw new XError(`X ${method} ${path} answered with unreadable JSON`, 502);
+      throw new XError(`X ${method} ${path} answered with unreadable JSON`, 502, ambiguous);
     }
   }
 
