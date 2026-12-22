@@ -215,11 +215,18 @@ export class XClient {
       throw new XError(`X ${method} ${path} answered past ${MAX_ANSWER_BYTES} bytes${ambiguous ? '; the request may already have been processed' : ''}`, 502, ambiguous);
     if (!answer.text.trim())
       throw new XError(`X ${method} ${path} answered with an empty body${ambiguous ? '; the request may already have been processed' : ''}`, 502, ambiguous);
+    let parsed: unknown;
     try {
-      return JSON.parse(answer.text) as unknown;
+      parsed = JSON.parse(answer.text) as unknown;
     } catch {
       throw new XError(`X ${method} ${path} answered with unreadable JSON`, 502, ambiguous);
     }
+    // A valid-JSON null (or array/primitive) is not an answer shape any
+    // caller can read: it must take the same ambiguous-502 path as a
+    // missing id, not escape as a raw TypeError at r.data/r.includes.
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed))
+      throw new XError(`X ${method} ${path} answered with a non-object JSON body${ambiguous ? '; the request may already have been processed' : ''}`, 502, ambiguous);
+    return parsed;
   }
 
   async post(text: string, replyTo?: string): Promise<string> {

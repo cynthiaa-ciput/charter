@@ -231,3 +231,15 @@ test('a transport failure and an empty X answer are XErrors, flagged ambiguous f
     'a 200 without an id may still have created the tweet, so it is ambiguous',
   );
 });
+
+test('a null X answer is an ambiguous 502 XError, not a raw TypeError', async () => {
+  const nullAnswer = (async () => new Response('null', { headers: { 'content-type': 'application/json' } })) as unknown as typeof fetch;
+  await assert.rejects(
+    new XClient(keys, nullAnswer).post('hi'),
+    (e: unknown) => e instanceof XError && e.status === 502 && e.ambiguous === true,
+  );
+  await assert.rejects(
+    new XClient(keys, nullAnswer).mentions(),
+    (e: unknown) => e instanceof XError && e.status === 502 && e.ambiguous === false,
+  );
+});
