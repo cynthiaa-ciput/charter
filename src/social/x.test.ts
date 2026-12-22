@@ -159,6 +159,26 @@ test('an endless X answer is stopped at the cap instead of buffered whole, and a
     (e: unknown) => e instanceof XError && e.status === 502,
     'a hanging cancel on the declared-length refusal does not hang the call',
   );
+  const nonByobFlag: { cancelled?: boolean; pulled?: boolean } = {};
+  const nonByob = (async () => ({
+    ok: true,
+    status: 200,
+    headers: new Headers(),
+    body: {
+      getReader: (options?: unknown) => {
+        if (options !== undefined) throw new TypeError('BYOB not supported');
+        return {
+          read: async () => { nonByobFlag.pulled = true; return { done: false, value: new Uint8Array(8 * 1024 * 1024) }; },
+          cancel: async () => { nonByobFlag.cancelled = true; },
+          releaseLock: () => undefined,
+        };
+      },
+      cancel: async () => { nonByobFlag.cancelled = true; },
+    },
+  })) as unknown as typeof fetch;
+  await assert.rejects(new XClient(keys, nonByob).post('hi'), (e: unknown) => e instanceof XError && e.status === 502);
+  assert.equal(nonByobFlag.cancelled, true, 'a non-BYOB body is cancelled unread');
+  assert.equal(nonByobFlag.pulled, undefined, 'no oversized chunk is pulled whole');
 });
 
 test('a timed-out X answer is an XError with status 504, not a raw TimeoutError', async () => {
