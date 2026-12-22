@@ -348,3 +348,27 @@ test('telegramClient clamps a non-finite or negative long-poll timeout instead o
   assert.deepEqual(await telegramClient('tok', '42', ok).updates(42), []);
   assert.ok(urls[6].includes('offset=42'), 'a valid offset is sent');
 });
+
+test('telegramClient pulls one oversized chunk in bounded reads, and an identity list refuses a declared length', async () => {
+  let pulled = 0;
+  const body = new ReadableStream<Uint8Array>({
+    type: 'bytes',
+    pull(controller) {
+      const view = controller.byobRequest?.view;
+      if (view) {
+        pulled += view.byteLength;
+        new Uint8Array(view.buffer, view.byteOffset, view.byteLength).fill(0x61);
+        controller.byobRequest.respond(view.byteLength);
+      } else {
+        pulled += 64 * 1024 * 1024;
+        controller.enqueue(new Uint8Array(64 * 1024 * 1024).fill(0x61));
+      }
+    },
+  });
+  const fn = (async () => new Response(body)) as unknown as typeof fetch;
+  await assert.rejects(telegramClient('tok', '42', fn).updates(), /telegram getUpdates: bad response/);
+  assert.ok(pulled <= 4 * 1024 * 1024 + 64 * 1024, `pulled ${pulled}, bounded by the cap plus one read view`);
+  const listed = (async () =>
+    new Response(JSON.stringify({ ok: true, result: [] }), { headers: { 'content-encoding': 'identity, identity', 'content-length': String(64 * 1024 * 1024) } })) as unknown as typeof fetch;
+  await assert.rejects(telegramClient('tok', '42', listed).updates(), /telegram getUpdates: bad response/, 'an identity list still refuses a declared length over the cap before reading');
+});
