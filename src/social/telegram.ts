@@ -7,11 +7,11 @@ const MAX_ANSWER_BYTES = 4 * 1024 * 1024;
 /** `res`'s text up to `cap` bytes, read a chunk at a time instead of buffered whole; `over` past the cap, reader cancelled. */
 async function answerText(res: Response, cap: number): Promise<{ text: string; over: boolean }> {
   const declaredText = res.headers.get('content-length')?.trim() ?? '';
-  const declared = /^\d+$/.test(declaredText) ? Number(declaredText) : Number.NaN;
+  const declared = /^\d+$/.test(declaredText) ? BigInt(declaredText) : null;
   const encoding = res.headers.get('content-encoding')?.trim().toLowerCase();
   const identity = !encoding || encoding.split(',').every((part) => part.trim() === 'identity');
-  if (identity && Number.isFinite(declared) && declared > cap) {
-    await res.body?.cancel().catch(() => undefined);
+  if (identity && declared !== null && declared > BigInt(cap)) {
+    await Promise.race([res.body?.cancel().catch(() => undefined), new Promise((resolve) => { setTimeout(resolve, 250); })]);
     return { text: '', over: true };
   }
   if (!res.body) return { text: '', over: false };
@@ -29,6 +29,7 @@ async function answerText(res: Response, cap: number): Promise<{ text: string; o
   }
   const chunks: Uint8Array[] = [];
   let size = 0;
+  try {
   for (;;) {
     const { done, value } = await reader.read(new Uint8Array(Math.min(64 * 1024, cap - size + 1)));
     if (done) break;
@@ -40,6 +41,9 @@ async function answerText(res: Response, cap: number): Promise<{ text: string; o
     }
     size += value.length;
     chunks.push(value);
+  }
+  } finally {
+    try { reader.releaseLock(); } catch { /* already released */ }
   }
   // TextDecoder strips a leading BOM, as res.json() did; Buffer.toString keeps it.
   return { text: new TextDecoder().decode(Buffer.concat(chunks)), over: false };
@@ -70,7 +74,7 @@ export function telegramClient(token: string, chatId: string, fetchFn: typeof fe
       throw new Error(`telegram ${method}: request failed`);
     }
     if (!res.ok) {
-      await res.body?.cancel().catch(() => undefined);
+      await Promise.race([res.body?.cancel().catch(() => undefined), new Promise((resolve) => { setTimeout(resolve, 250); })]);
       throw new Error(`telegram ${method}: HTTP ${res.status}`);
     }
     try {
