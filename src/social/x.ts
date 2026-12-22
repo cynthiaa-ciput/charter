@@ -79,12 +79,12 @@ const MAX_ANSWER_BYTES = 4 * 1024 * 1024;
 const MAX_ERROR_BYTES = 64 * 1024;
 
 /** `res`'s text up to `cap` bytes, read a chunk at a time instead of buffered whole; `over` past the cap, reader cancelled. */
-async function answerText(res: Response, cap: number): Promise<{ text: string; over: boolean; unreadable?: boolean }> {
+async function answerText(res: Response, cap: number, keepHead = false): Promise<{ text: string; over: boolean; unreadable?: boolean }> {
   const declaredText = res.headers.get('content-length')?.trim() ?? '';
   const declared = /^\d+$/.test(declaredText) ? BigInt(declaredText) : null;
   const encoding = res.headers.get('content-encoding')?.trim().toLowerCase();
   const identity = !encoding || encoding.split(',').every((part) => part.trim() === 'identity');
-  if (identity && declared !== null && declared > BigInt(cap)) {
+  if (identity && declared !== null && declared > BigInt(cap) && !keepHead) {
     await Promise.race([
       res.body?.cancel().catch(() => undefined),
       new Promise((resolve) => { setTimeout(resolve, 250); }),
