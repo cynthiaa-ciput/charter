@@ -182,6 +182,15 @@ test('an endless X answer is stopped at the cap instead of buffered whole, and a
   assert.equal(nonByobFlag.pulled, undefined, 'no chunk is pulled whole before its length is counted');
 });
 
+test('a GET answer past the cap does not claim the request may already have been processed', async () => {
+  const declared = (async () =>
+    new Response(JSON.stringify({ data: [] }), { headers: { 'content-length': String(64 * 1024 * 1024) } })) as unknown as typeof fetch;
+  await assert.rejects(
+    new XClient(keys, declared).mentions(),
+    (e: unknown) => e instanceof XError && e.status === 502 && e.ambiguous === false && !/may already have been processed/.test(e.message),
+  );
+});
+
 test('a timed-out X answer is an XError with status 504, not a raw TimeoutError', async () => {
   const timeout = () => new DOMException('The operation timed out', 'TimeoutError');
   const fetchTimesOut = (async () => { throw timeout(); }) as unknown as typeof fetch;

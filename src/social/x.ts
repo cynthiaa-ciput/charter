@@ -187,7 +187,7 @@ export class XClient {
       if (error instanceof XError) throw error;
       const ambiguous = method !== 'GET';
       if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) {
-        throw new XError(`X ${method} ${path} timed out after 20s; the request may already have been processed`, 504, ambiguous);
+        throw new XError(`X ${method} ${path} timed out after 20s${ambiguous ? '; the request may already have been processed' : ''}`, 504, ambiguous);
       }
       throw new XError(
         `X ${method} ${path} failed before an answer was read${ambiguous ? '; the request may already have been processed' : ''}`,
@@ -197,9 +197,9 @@ export class XClient {
     }
     const ambiguous = method !== 'GET';
     if (answer.unreadable)
-      throw new XError(`X ${method} ${path} answered in a body that cannot be read within ${MAX_ANSWER_BYTES} bytes; the request may already have been processed`, 502, ambiguous);
+      throw new XError(`X ${method} ${path} answered in a body that cannot be read within ${MAX_ANSWER_BYTES} bytes${ambiguous ? '; the request may already have been processed' : ''}`, 502, ambiguous);
     if (answer.over)
-      throw new XError(`X ${method} ${path} answered past ${MAX_ANSWER_BYTES} bytes; the request may already have been processed`, 502, ambiguous);
+      throw new XError(`X ${method} ${path} answered past ${MAX_ANSWER_BYTES} bytes${ambiguous ? '; the request may already have been processed' : ''}`, 502, ambiguous);
     if (!answer.text.trim())
       throw new XError(`X ${method} ${path} answered with an empty body${ambiguous ? '; the request may already have been processed' : ''}`, 502, ambiguous);
     try {
