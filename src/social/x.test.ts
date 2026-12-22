@@ -224,4 +224,10 @@ test('a transport failure and an empty X answer are XErrors, flagged ambiguous f
     new XClient(keys, timeout).post('hi'),
     (e: unknown) => e instanceof XError && e.status === 504 && e.ambiguous === true,
   );
+  const noId = (async () => new Response('{}', { status: 200 })) as unknown as typeof fetch;
+  await assert.rejects(
+    new XClient(keys, noId).post('hi'),
+    (e: unknown) => e instanceof XError && e.status === 502 && e.ambiguous === true && /returned no id/.test(e.message),
+    'a 200 without an id may still have created the tweet, so it is ambiguous',
+  );
 });

@@ -226,7 +226,10 @@ export class XClient {
     const body: { text: string; reply?: { in_reply_to_tweet_id: string } } = { text };
     if (replyTo) body.reply = { in_reply_to_tweet_id: replyTo };
     const r = (await this.call('POST', '/2/tweets', {}, body)) as { data?: { id?: string } };
-    if (!r.data?.id) throw new XError('X POST /2/tweets returned no id', 502);
+    // A 200 without an id may still have created the tweet: flag it
+    // ambiguous like every other post-send failure, or a caller
+    // trusting ambiguous === false retries into a double post.
+    if (!r.data?.id) throw new XError('X POST /2/tweets returned no id; the request may already have been processed', 502, true);
     return r.data.id;
   }
 
