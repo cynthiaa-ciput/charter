@@ -165,7 +165,7 @@ export class XClient {
     const headers: Record<string, string> = { Authorization: auth };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     let res: Response;
-    let answer: { text: string; over: boolean };
+    let answer: { text: string; over: boolean; unreadable?: boolean };
     try {
       res = await this.fetchFn(qs ? `${url}?${qs}` : url, {
         method,
