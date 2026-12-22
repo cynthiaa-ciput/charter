@@ -394,3 +394,23 @@ test('telegramClient pulls one oversized chunk in bounded reads, and an identity
     new Response(JSON.stringify({ ok: true, result: [] }), { headers: { 'content-encoding': 'identity, identity', 'content-length': String(64 * 1024 * 1024) } })) as unknown as typeof fetch;
   await assert.rejects(telegramClient('tok', '42', listed).updates(), /telegram getUpdates: answer over the cap/, 'an identity list still refuses a declared length over the cap before reading');
 });
+
+test('telegramClient keeps the ambiguity warning when the fetch itself times out before headers', async () => {
+  const timedOut = (async () => {
+    const e = new Error('The operation was aborted due to timeout');
+    e.name = 'TimeoutError';
+    throw e;
+  }) as unknown as typeof fetch;
+  await assert.rejects(telegramClient('tok', '42', timedOut).send('hi'), /telegram sendMessage: timed out; the message may already have been sent/);
+  await assert.rejects(telegramClient('tok', '42', timedOut).updates(), /telegram getUpdates: timed out; the offset was not advanced/);
+  const aborted = (async () => {
+    const e = new Error('This operation was aborted');
+    e.name = 'AbortError';
+    throw e;
+  }) as unknown as typeof fetch;
+  await assert.rejects(telegramClient('tok', '42', aborted).send('hi'), /telegram sendMessage: timed out; the message may already have been sent/);
+  const refused = (async () => {
+    throw new TypeError('fetch failed');
+  }) as unknown as typeof fetch;
+  await assert.rejects(telegramClient('tok', '42', refused).send('hi'), /telegram sendMessage: request failed/, 'a plain transport failure keeps the plain wording');
+});

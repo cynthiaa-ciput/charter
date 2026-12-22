@@ -85,7 +85,12 @@ export function telegramClient(token: string, chatId: string, fetchFn: typeof fe
     try {
       const timeout = AbortSignal.timeout(timeoutMs);
       res = await fetchFn(`${base}/${method}${query}`, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout });
-    } catch {
+    } catch (e) {
+      // A timeout before headers arrive is as ambiguous as one during
+      // the body read: keep the same warning instead of a plain
+      // failure a caller might blindly retry into a duplicate.
+      if (e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError'))
+        throw new Error(`telegram ${method}: timed out${method === 'getUpdates' ? '; the offset was not advanced' : '; the message may already have been sent'}`);
       throw new Error(`telegram ${method}: request failed`);
     }
     if (!res.ok) {
