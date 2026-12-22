@@ -5,7 +5,7 @@ import { XError, type XClient } from './x.js';
 const MAX_ANSWER_BYTES = 4 * 1024 * 1024;
 
 /** `res`'s text up to `cap` bytes, read a chunk at a time instead of buffered whole; `over` past the cap, reader cancelled. */
-async function answerText(res: Response, cap: number): Promise<{ text: string; over: boolean }> {
+async function answerText(res: Response, cap: number): Promise<{ text: string; over: boolean; unreadable?: boolean }> {
   const declaredText = res.headers.get('content-length')?.trim() ?? '';
   const declared = /^\d+$/.test(declaredText) ? BigInt(declaredText) : null;
   const encoding = res.headers.get('content-encoding')?.trim().toLowerCase();
@@ -28,7 +28,7 @@ async function answerText(res: Response, cap: number): Promise<{ text: string; o
     reader = res.body.getReader({ mode: 'byob' }) as typeof reader;
   } catch {
     await Promise.race([res.body.cancel().catch(() => undefined), new Promise((resolve) => { setTimeout(resolve, 250); })]);
-    return { text: '', over: true };
+    return { text: '', over: false, unreadable: true };
   }
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -82,10 +82,15 @@ export function telegramClient(token: string, chatId: string, fetchFn: typeof fe
     }
     try {
       const answer = await answerText(res, MAX_ANSWER_BYTES);
+      if (answer.unreadable) throw new Error('unreadable');
       if (answer.over) throw new Error('over the cap');
       return JSON.parse(answer.text) as unknown;
     } catch (e) {
-      if (e instanceof Error && e.message === 'over the cap' && method !== 'getUpdates')
+      if (e instanceof Error && e.message === 'unreadable')
+        throw new Error(`telegram ${method}: answer could not be read within bounds and was refused unread`);
+      if (e instanceof Error && e.message === 'over the cap' && method === 'getUpdates')
+        throw new Error('telegram getUpdates: answer over the cap; the offset was not advanced, so the same batch will be redelivered');
+      if (e instanceof Error && e.message === 'over the cap')
         throw new Error(`telegram ${method}: answer over the cap; the message may already have been sent`);
       throw new Error(`telegram ${method}: bad response`);
     }

@@ -323,14 +323,14 @@ test('telegramClient stops an endless answer at the cap instead of buffering it 
         },
       }),
     )) as unknown as typeof fetch;
-  await assert.rejects(telegramClient('tok', '42', endless).updates(), /telegram getUpdates: bad response/);
+  await assert.rejects(telegramClient('tok', '42', endless).updates(), /telegram getUpdates: answer over the cap; the offset was not advanced/);
   assert.equal(flag.cancelled, true, 'the reader is cancelled once the cap is crossed');
   const declared = (async () =>
     new Response(JSON.stringify({ ok: true, result: [] }), { headers: { 'content-length': String(64 * 1024 * 1024) } })) as unknown as typeof fetch;
-  await assert.rejects(telegramClient('tok', '42', declared).updates(), /telegram getUpdates: bad response/, 'a declared length over the cap is refused before reading');
+  await assert.rejects(telegramClient('tok', '42', declared).updates(), /telegram getUpdates: answer over the cap/, 'a declared length over the cap is refused before reading');
   const respelled = (async () =>
     new Response(JSON.stringify({ ok: true, result: [] }), { headers: { 'content-encoding': 'Identity', 'content-length': String(64 * 1024 * 1024) } })) as unknown as typeof fetch;
-  await assert.rejects(telegramClient('tok', '42', respelled).updates(), /telegram getUpdates: bad response/, 'a respelled Identity encoding still refuses a declared length over the cap before reading');
+  await assert.rejects(telegramClient('tok', '42', respelled).updates(), /telegram getUpdates: answer over the cap/, 'a respelled Identity encoding still refuses a declared length over the cap before reading');
 });
 
 test('telegramClient clamps a non-finite or negative long-poll timeout instead of throwing', async () => {
@@ -373,7 +373,7 @@ test('telegramClient pulls one oversized chunk in bounded reads, and an identity
     },
   });
   const fn = (async () => new Response(body)) as unknown as typeof fetch;
-  await assert.rejects(telegramClient('tok', '42', fn).updates(), /telegram getUpdates: bad response/);
+  await assert.rejects(telegramClient('tok', '42', fn).updates(), /telegram getUpdates: answer over the cap/);
   assert.ok(pulled <= 4 * 1024 * 1024 + 64 * 1024, `pulled ${pulled}, bounded by the cap plus one read view`);
   let defaultPulls = 0;
   let defaultCancelled = false;
@@ -387,10 +387,10 @@ test('telegramClient pulls one oversized chunk in bounded reads, and an identity
     },
   });
   const defaultFn = (async () => new Response(defaultBody)) as unknown as typeof fetch;
-  await assert.rejects(telegramClient('tok', '42', defaultFn).updates(), /telegram getUpdates: bad response/, 'a non-BYOB answer is refused unread');
+  await assert.rejects(telegramClient('tok', '42', defaultFn).updates(), /telegram getUpdates: answer could not be read within bounds/, 'a non-BYOB answer is refused unread and not mislabelled over-cap');
   assert.equal(defaultCancelled, true, 'the non-BYOB body is cancelled without being read');
   assert.ok(defaultPulls <= 1, `pulled ${defaultPulls} times, the oversized chunk is never drained`);
   const listed = (async () =>
     new Response(JSON.stringify({ ok: true, result: [] }), { headers: { 'content-encoding': 'identity, identity', 'content-length': String(64 * 1024 * 1024) } })) as unknown as typeof fetch;
-  await assert.rejects(telegramClient('tok', '42', listed).updates(), /telegram getUpdates: bad response/, 'an identity list still refuses a declared length over the cap before reading');
+  await assert.rejects(telegramClient('tok', '42', listed).updates(), /telegram getUpdates: answer over the cap/, 'an identity list still refuses a declared length over the cap before reading');
 });
