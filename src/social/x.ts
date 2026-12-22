@@ -137,7 +137,7 @@ async function answerText(res: Response, cap: number): Promise<{ text: string; o
         return { text: new TextDecoder().decode(Buffer.concat(chunks)), over: true };
       }
       size += value.length;
-      chunks.push(value);
+      chunks.push(Uint8Array.from(value));
     }
   } finally {
     try { reader.releaseLock(); } catch { /* already released */ }
@@ -178,7 +178,7 @@ export class XClient {
         // mask it (429 stays 429) behind a timeout classification.
         // The detail reaches logs and Telegram alerts: strip control/format/bidi
         // characters and truncate on a code-point boundary, never mid-surrogate.
-        const rawDetail = (await answerText(res, MAX_ERROR_BYTES).catch(() => ({ text: '', over: false }))).text;
+        const rawDetail = (await answerText(res, MAX_ERROR_BYTES, true).catch(() => ({ text: '', over: false }))).text;
         const detail = [...rawDetail.replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u206f\u2800\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufffb\u{1bca0}-\u{1bca3}\u{1d173}-\u{1d182}\u{e0000}-\u{e007f}\u{e0100}-\u{e01ef}]/gu, ' ')].slice(0, 200).join('');
         throw new XError(`X ${method} ${path} failed with ${res.status}: ${detail}`, res.status);
       }
