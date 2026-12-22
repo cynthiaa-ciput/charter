@@ -32,10 +32,20 @@ async function answerText(res: Response, cap: number): Promise<{ text: string; o
   }
   const chunks: Uint8Array[] = [];
   let size = 0;
+  let empty = 0;
   try {
   for (;;) {
     const { done, value } = await reader.read(new Uint8Array(Math.min(64 * 1024, cap - size + 1)));
     if (done) break;
+    if (value.length === 0) {
+      if (++empty > 100) {
+        await Promise.race([reader.cancel().catch(() => undefined), new Promise((resolve) => { setTimeout(resolve, 250); })]);
+        return { text: '', over: false, unreadable: true };
+      }
+      await new Promise((resolve) => { setTimeout(resolve, 0); });
+      continue;
+    }
+    empty = 0;
     if (size + value.length > cap) {
       const keep = Uint8Array.from(value.subarray(0, cap - size));
       if (keep.length) chunks.push(keep);
