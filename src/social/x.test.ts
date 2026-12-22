@@ -150,6 +150,15 @@ test('an endless X answer is stopped at the cap instead of buffered whole, and a
   const respelled = (async () =>
     new Response(JSON.stringify({ data: { id: '1' } }), { headers: { 'content-length': String(64 * 1024 * 1024), 'content-encoding': 'Identity' } })) as unknown as typeof fetch;
   await assert.rejects(new XClient(keys, respelled).post('hi'), (e: unknown) => e instanceof XError && e.status === 502);
+  const hangingDeclared = (async () =>
+    new Response(new ReadableStream<Uint8Array>({ cancel: () => new Promise<void>(() => undefined) }), {
+      headers: { 'content-length': String(64 * 1024 * 1024) },
+    })) as unknown as typeof fetch;
+  await assert.rejects(
+    new XClient(keys, hangingDeclared).post('hi'),
+    (e: unknown) => e instanceof XError && e.status === 502,
+    'a hanging cancel on the declared-length refusal does not hang the call',
+  );
 });
 
 test('a timed-out X answer is an XError with status 504, not a raw TimeoutError', async () => {

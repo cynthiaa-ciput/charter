@@ -85,7 +85,10 @@ async function answerText(res: Response, cap: number): Promise<{ text: string; o
   const encoding = res.headers.get('content-encoding')?.trim().toLowerCase();
   const identity = !encoding || encoding.split(',').every((part) => part.trim() === 'identity');
   if (identity && Number.isFinite(declared) && declared > cap) {
-    await res.body?.cancel().catch(() => undefined);
+    await Promise.race([
+      res.body?.cancel().catch(() => undefined),
+      new Promise((resolve) => { setTimeout(resolve, 250); }),
+    ]);
     return { text: '', over: true };
   }
   if (!res.body) return { text: '', over: false };
