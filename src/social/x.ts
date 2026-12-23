@@ -229,6 +229,18 @@ export class XClient {
     return parsed;
   }
 
+  /** The mentions/search shape callers dereference, or the same 502 a non-object answer takes. */
+  private mentionsBody(r: MentionsBody, path: string): MentionsBody {
+    const isObject = (v: unknown): boolean => typeof v === 'object' && v !== null && !Array.isArray(v);
+    const bad =
+      (r.data !== undefined && (!Array.isArray(r.data) || r.data.some((t) => !isObject(t)))) ||
+      (r.includes !== undefined &&
+        (!isObject(r.includes) ||
+          (r.includes.users !== undefined && (!Array.isArray(r.includes.users) || r.includes.users.some((u) => !isObject(u))))));
+    if (bad) throw new XError(`X GET ${path} answered with a malformed mentions body`, 502, false);
+    return r;
+  }
+
   async post(text: string, replyTo?: string): Promise<string> {
     const body: { text: string; reply?: { in_reply_to_tweet_id: string } } = { text };
     if (replyTo) body.reply = { in_reply_to_tweet_id: replyTo };
@@ -252,7 +264,7 @@ export class XClient {
       max_results: '100',
     };
     if (sinceId) q.since_id = sinceId;
-    const r = (await this.call('GET', `/2/users/${encodeURIComponent(this.keys.userId)}/mentions`, q)) as MentionsBody;
+    const r = this.mentionsBody((await this.call('GET', `/2/users/${encodeURIComponent(this.keys.userId)}/mentions`, q)) as MentionsBody, 'mentions');
     const handles = new Map((r.includes?.users ?? []).map((u) => [u.id, u.username]));
     const mentions = (r.data ?? []).map((t) => ({
       id: t.id,
@@ -278,7 +290,7 @@ export class XClient {
       max_results: '10',
     };
     if (sinceId) q.since_id = sinceId;
-    const r = (await this.call('GET', '/2/tweets/search/recent', q)) as MentionsBody;
+    const r = this.mentionsBody((await this.call('GET', '/2/tweets/search/recent', q)) as MentionsBody, 'search');
     const handles = new Map((r.includes?.users ?? []).map((u) => [u.id, u.username]));
     const posts = (r.data ?? []).map((t) => ({
       id: t.id,

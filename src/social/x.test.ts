@@ -243,3 +243,19 @@ test('a null X answer is an ambiguous 502 XError, not a raw TypeError', async ()
     (e: unknown) => e instanceof XError && e.status === 502 && e.ambiguous === false,
   );
 });
+
+test('a malformed mentions shape is a 502 XError, not a raw TypeError', async () => {
+  for (const body of ['{"data":{}}', '{"includes":{"users":{}}}', '{"data":[null]}', '{"includes":{"users":[null]}}']) {
+    const answer = (async () => new Response(body, { headers: { 'content-type': 'application/json' } })) as unknown as typeof fetch;
+    await assert.rejects(
+      new XClient(keys, answer).mentions(),
+      (e: unknown) => e instanceof XError && e.status === 502 && e.ambiguous === false,
+      body,
+    );
+    await assert.rejects(
+      new XClient(keys, answer).search('hi'),
+      (e: unknown) => e instanceof XError && e.status === 502 && e.ambiguous === false,
+      body,
+    );
+  }
+});
