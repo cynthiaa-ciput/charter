@@ -272,6 +272,8 @@ test('homeIdOfWebName: reads the home id back from a Host header, whatever its c
   // A trailing dot is the DNS root label: the same name, spelled fully qualified.
   assert.equal(homeIdOfWebName('h0123456789abcdef.homes.example.net.', 'homes.example.net'), '0123456789abcdef');
   assert.equal(homeIdOfWebName('h0123456789abcdef.homes.example.net.:443', 'homes.example.net'), '0123456789abcdef');
+  assert.equal(homeIdOfWebName('h0123456789abcdef.homes.example.net', 'homes.example.net.'), '0123456789abcdef');
+  assert.equal(homeIdOfWebName(webNameOf('0123456789abcdef', 'homes.example.net.'), 'homes.example.net.'), '0123456789abcdef');
 });
 
 test('homeIdOfWebName: any other name is no home', () => {
