@@ -285,6 +285,10 @@ test('homeIdOfWebName: reads the home id back from a Host header, whatever its c
   assert.equal(homeIdOfWebName('h0123456789abcdef.homes.example.net:443.', 'homes.example.net'), '0123456789abcdef');
   // A degenerate domain names no home, however the Host is spelled, and
   // webNameOf publishes no name for one either: the two sides agree.
+  for (const domain of ['homes.example.net:abc', 'homes .example.net', 'homes_example.net', '-homes.example.net', 'homes-.example.net']) {
+    assert.equal(webNameOf('0123456789abcdef', domain), '', domain);
+    assert.equal(homeIdOfWebName(webNameOf('0123456789abcdef', domain), domain), undefined, domain);
+  }
   for (const domain of ['.', '...', '']) {
     assert.equal(homeIdOfWebName('h0123456789abcdef..', domain), undefined, domain);
     assert.equal(homeIdOfWebName('h0123456789abcdef.', domain), undefined, domain);

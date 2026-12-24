@@ -125,7 +125,11 @@ function normalizeDomain(domain: string): string {
     if (stripped === normalized) break;
     normalized = stripped;
   }
-  return normalized.replace(/\.{2,}/g, '.').replace(/^\.+|\.+$/g, '');
+  const collapsed = normalized.replace(/\.{2,}/g, '.').replace(/^\.+|\.+$/g, '');
+  // A spelling that is still not a hostname (a non-numeric port, internal
+  // space, an underscore) names no domain either: publish nothing for it
+  // rather than a name homeIdOfWebName would refuse.
+  return /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*$/.test(collapsed) ? collapsed : '';
 }
 
 /** A home's public name under the host's web domain: fixed for the home, like its port. Empty when the domain is degenerate ('.', '...'): no name is published that homeIdOfWebName would refuse. */
