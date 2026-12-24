@@ -669,6 +669,17 @@ function rsaExponentOk(b: Uint8Array): boolean {
   return b.length - i > 1 || b[i]! >= 3;
 }
 
+/** Whether positive mpint `a` is strictly below positive mpint `b` (leading zero padding ignored). */
+function mpintLess(a: Uint8Array, b: Uint8Array): boolean {
+  let i = 0;
+  while (i < a.length && a[i] === 0) i++;
+  let j = 0;
+  while (j < b.length && b[j] === 0) j++;
+  if (a.length - i !== b.length - j) return a.length - i < b.length - j;
+  for (let k = 0; k < a.length - i; k++) if (a[i + k] !== b[j + k]) return a[i + k]! < b[j + k]!;
+  return false;
+}
+
 function isSshKeyBlob(type: string, b64: string): boolean {
   const raw = Buffer.from(b64, 'base64');
   if (raw.toString('base64') !== b64) return false; // non-canonical base64
@@ -684,7 +695,7 @@ function isSshKeyBlob(type: string, b64: string): boolean {
   }
   if (fields.length < 2 || fields[0]?.toString('utf8') !== type) return false;
   if (type === 'ssh-ed25519') return fields.length === 2 && fields[1]?.length === 32;
-  if (type === 'ssh-rsa') return fields.length === 3 && fields[1] !== undefined && fields[2] !== undefined && rsaExponentOk(fields[1]) && positiveMpintBits(fields[2]) >= 1024 && (fields[2][fields[2].length - 1]! & 1) === 1;
+  if (type === 'ssh-rsa') return fields.length === 3 && fields[1] !== undefined && fields[2] !== undefined && rsaExponentOk(fields[1]) && positiveMpintBits(fields[2]) >= 1024 && (fields[2][fields[2].length - 1]! & 1) === 1 && mpintLess(fields[1], fields[2]);
   const ECDSA: Record<string, { curve: string; point: number }> = {
     'ecdsa-sha2-nistp256': { curve: 'nistp256', point: 65 },
     'ecdsa-sha2-nistp384': { curve: 'nistp384', point: 97 },

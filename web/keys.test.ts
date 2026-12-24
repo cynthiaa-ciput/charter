@@ -64,6 +64,13 @@ test('parseSshKeys refuses a base64 payload that is not an SSH key blob', () => 
   const evenN = new Uint8Array(n1024);
   evenN[evenN.length - 1] = 2;
   assert.equal(parseSshKeys(mpintRsa(new Uint8Array([1, 0, 1]), evenN)), 'Line 1 is not an SSH public key.', 'even RSA modulus');
+  assert.equal(parseSshKeys(mpintRsa(n1024, n1024)), 'Line 1 is not an SSH public key.', 'RSA exponent equal to modulus');
+  const bigE = new Uint8Array(n1024);
+  bigE[1] = 0x81;
+  assert.equal(parseSshKeys(mpintRsa(bigE, n1024)), 'Line 1 is not an SSH public key.', 'RSA exponent above modulus');
+  const justUnderE = new Uint8Array(n1024);
+  justUnderE[1] = 0x7f;
+  assert.deepEqual(parseSshKeys(mpintRsa(justUnderE, n1024)), [mpintRsa(justUnderE, n1024)], 'a large RSA exponent below the modulus passes');
   assert.equal(
     parseSshKeys('ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl='),
     'Line 1 is not an SSH public key.',
