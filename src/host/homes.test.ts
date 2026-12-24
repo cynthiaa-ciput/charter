@@ -274,6 +274,12 @@ test('homeIdOfWebName: reads the home id back from a Host header, whatever its c
   assert.equal(homeIdOfWebName('h0123456789abcdef.homes.example.net.:443', 'homes.example.net'), '0123456789abcdef');
   assert.equal(homeIdOfWebName('h0123456789abcdef.homes.example.net', 'homes.example.net.'), '0123456789abcdef');
   assert.equal(homeIdOfWebName(webNameOf('0123456789abcdef', 'homes.example.net.'), 'homes.example.net.'), '0123456789abcdef');
+  // A domain spelled with a doubled or leading dot, surrounding space, or a port is the same domain:
+  // the name webNameOf publishes must read back through homeIdOfWebName, never publish a name the router refuses.
+  for (const domain of ['homes.example.net..', '.homes.example.net', ' homes.example.net ', 'homes.example.net:8443']) {
+    assert.equal(webNameOf('0123456789abcdef', domain), 'h0123456789abcdef.homes.example.net', domain);
+    assert.equal(homeIdOfWebName(webNameOf('0123456789abcdef', domain), domain), '0123456789abcdef', domain);
+  }
 });
 
 test('homeIdOfWebName: any other name is no home', () => {

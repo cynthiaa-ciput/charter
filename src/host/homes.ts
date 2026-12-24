@@ -113,9 +113,14 @@ export function webPortOf(rec: HomeRecord): number {
   return rec.port + HOME_WEB_PORT_OFFSET;
 }
 
+/** The host's web domain as a name is spelled under it: case, surrounding space, a leading or repeated dot, and a port name no different domain. */
+function normalizeDomain(domain: string): string {
+  return domain.trim().toLowerCase().replace(/:\d+$/, '').replace(/\.{2,}/g, '.').replace(/^\.+|\.+$/g, '');
+}
+
 /** A home's public name under the host's web domain: fixed for the home, like its port. */
 export function webNameOf(homeId: string, domain: string): string {
-  return `h${homeId}.${domain.toLowerCase().replace(/\.$/, '')}`;
+  return `h${homeId}.${normalizeDomain(domain)}`;
 }
 
 /** The home a Host header names, or undefined when it is not exactly one home's name under `domain`. */
@@ -123,7 +128,7 @@ export function homeIdOfWebName(host: string | undefined, domain: string): strin
   if (!host) return undefined;
   // A trailing dot is the DNS root label: the same name, spelled fully qualified.
   const name = host.toLowerCase().replace(/:\d+$/, '').replace(/\.$/, '');
-  const suffix = `.${domain.toLowerCase().replace(/\.$/, '')}`;
+  const suffix = `.${normalizeDomain(domain)}`;
   if (!name.endsWith(suffix)) return undefined;
   const m = /^h([0-9a-f]{16})$/.exec(name.slice(0, -suffix.length));
   return m ? m[1] : undefined;
