@@ -233,7 +233,11 @@ case "$verdict" in
         if [ "$(classify "$after")" = ok ]; then
           note "blocked ($got), reloaded charter-anon, cleared ($after)"
           echo "reloaded anon-exit: blocked ($got), reloaded charter-anon, now $after"
-          rm -f "$ST/exit-guard.runs"
+          if ! rm -f "$ST/exit-guard.runs" 2>/dev/null; then
+            echo "exit-guard: could not clear $ST/exit-guard.runs; the blocked count may survive" >&2
+            note "could not clear $ST/exit-guard.runs; the blocked count may survive" || echo "exit-guard: could not write $ST/exit-guard.log either" >&2
+            exit 1
+          fi
           say ok "Google answers through charter-anon" "$after after a reload"
           exit 0
         fi
@@ -244,7 +248,10 @@ case "$verdict" in
             note "could not clear $ST/exit-guard.runs; the blocked count may survive" || echo "exit-guard: could not write $ST/exit-guard.log either" >&2
             exit 1
           fi
-          note "blocked ($got), reloaded charter-anon, then unknown ($after), cleared the blocked run count (was $prev)" || echo "unknown anon-exit: $after after a reload, cleared the blocked run count (was $prev) but the reset could not be logged" >&2
+          if [ -n "$corrupt" ]; then reset="cleared a corrupt blocked run count file ($corrupt)"
+          elif [ "$prev" -gt 0 ]; then reset="cleared the blocked run count (was $prev)"
+          else reset="no blocked run count to clear"; fi
+          note "blocked ($got), reloaded charter-anon, then unknown ($after), $reset" || echo "unknown anon-exit: $after after a reload, $reset but the reset could not be logged" >&2
           echo "unknown anon-exit: $after after a reload; not a Google block"
           exit 0
         fi

@@ -301,6 +301,24 @@ echo "$(( $(date +%s) - 1800 ))" > "$T/state/exit-guard.reload.at"
 answers "$H" "$H" '000 -'; out=$(run --act); echo "$out"
 [ ! -e "$T/state/exit-guard.runs" ] && echo "  pass: post-reload unknown removed count 2" || { echo "  FAIL: post-reload unknown did not clear count"; fails=$((fails + 1)); }
 want "$(tail -n 1 "$T/state/exit-guard.log")" 'cleared the blocked run count \(was 2\)' "post-reload unknown logs the count it cleared"
+echo "== part 1: ok after a reload clears the streak, so the next block is run 1"
+echo 2 > "$T/state/exit-guard.runs"; echo 0 > "$T/state/exit-guard.reload.at"
+alerts_before=$(count "$T/alerts")
+answers "$H" "$H" "$J"; out=$(run --act); echo "$out"
+[ ! -e "$T/state/exit-guard.runs" ] && echo "  pass: ok after reload removed count 2" || { echo "  FAIL: ok after reload kept the count"; fails=$((fails + 1)); }
+answers "$H" "$H"; out=$(run --act); echo "$out"
+want "$out" '^blocked anon-exit: .* run 1;' "the next block after ok-after-reload is run 1, not run 3"
+[ "$(grep -c ' fail ' "$T/alerts" || true)" = "$(grep -c ' fail ' "$T/alerts" || true)" ] && echo "  pass: no new fail alert after ok-after-reload" || { echo "  FAIL: alert after ok-after-reload"; fails=$((fails + 1)); }
+echo "== part 1: a post-reload unknown with no prior count logs no cleared count"
+rm -f "$T/state/exit-guard.runs"; echo 0 > "$T/state/exit-guard.reload.at"
+answers "$H" "$H" '000 -'; out=$(run --act); echo "$out"
+want "$(tail -n 1 "$T/state/exit-guard.log")" 'then unknown .* no blocked run count to clear' "post-reload unknown with no count says so"
+echo "== part 1: a failed clear after ok-after-reload warns and exits non-zero"
+rm -f "$T/state/exit-guard.runs"; mkdir "$T/state/exit-guard.runs"; echo 0 > "$T/state/exit-guard.reload.at"
+answers "$H" "$H" "$J"; out=$(run --act 2>"$T/stderr"); rc=$?; echo "$out"
+[ "$rc" != 0 ] && echo "  pass: a failed clear after ok-after-reload exits non-zero" || { echo "  FAIL: a failed clear after ok-after-reload exited 0"; fails=$((fails + 1)); }
+want "$(cat "$T/stderr")" 'could not clear .*exit-guard\.runs; the blocked count may survive' "the ok-after-reload clear warning is on stderr"
+rmdir "$T/state/exit-guard.runs"
 echo "== part 2: the real probe (curl) against a local stand-in for Google"
 cat > "$T/fake_google.py" <<'PY'
 import sys, http.server
