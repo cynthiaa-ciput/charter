@@ -115,9 +115,17 @@ export function webPortOf(rec: HomeRecord): number {
 
 /** The host's web domain as a name is spelled under it: case, surrounding space, a leading or repeated dot, and a port name no different domain. */
 function normalizeDomain(domain: string): string {
-  // Strip trailing root dots before the port too: "homes.example.net:8443." is the same domain,
-  // and publishing the port in the name would make a name homeIdOfWebName then refuses.
-  return domain.trim().toLowerCase().replace(/\.+$/, '').replace(/:\d+$/, '').replace(/\.{2,}/g, '.').replace(/^\.+|\.+$/g, '');
+  // Strip trailing root dots and port segments, in either order and however
+  // often they repeat: "homes.example.net:8443.", "homes.example.net.:8443"
+  // and "homes.example.net:8443:9999" are the same domain, and publishing a
+  // leftover port in the name would make a name homeIdOfWebName then refuses.
+  let normalized = domain.trim().toLowerCase();
+  for (;;) {
+    const stripped = normalized.replace(/\.+$/, '').replace(/:\d+$/, '');
+    if (stripped === normalized) break;
+    normalized = stripped;
+  }
+  return normalized.replace(/\.{2,}/g, '.').replace(/^\.+|\.+$/g, '');
 }
 
 /** A home's public name under the host's web domain: fixed for the home, like its port. Empty when the domain is degenerate ('.', '...'): no name is published that homeIdOfWebName would refuse. */
