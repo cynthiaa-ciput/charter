@@ -129,8 +129,10 @@ export function webNameOf(homeId: string, domain: string): string {
 export function homeIdOfWebName(host: string | undefined, domain: string): string | undefined {
   if (!host) return undefined;
   // A trailing dot is the DNS root label: the same name, spelled fully qualified.
-  const name = host.toLowerCase().replace(/:\d+$/, '').replace(/\.$/, '');
-  const suffix = `.${normalizeDomain(domain)}`;
+  const name = host.toLowerCase().replace(/:(\d+)\.$/, ':$1').replace(/:\d+$/, '').replace(/\.$/, '');
+  const normalized = normalizeDomain(domain);
+  if (!normalized) return undefined;   // a degenerate domain ('.', '...') names no home
+  const suffix = `.${normalized}`;
   if (!name.endsWith(suffix)) return undefined;
   const m = /^h([0-9a-f]{16})$/.exec(name.slice(0, -suffix.length));
   return m ? m[1] : undefined;
