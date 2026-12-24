@@ -61,6 +61,37 @@ test('hostRegistrar POSTs {url} to /v1/hosts and retries every minute until a 20
   r.stop();
 });
 
+test('hostRegistrar waits out the door rate-limit window after a 429 instead of retrying every minute', async () => {
+  const sent: string[] = [];
+  const statuses = [429, 202];
+  const timers: Array<{ fn: () => void; ms: number; cancelled: boolean }> = [];
+  const logs: string[] = [];
+  const r = hostRegistrar({
+    doorUrl: DOOR_URL,
+    hostUrl: 'https://host.example',
+    log: (m) => logs.push(m),
+    fetch: (async (u: string) => {
+      sent.push(String(u));
+      return new Response('{}', { status: statuses.shift() ?? 202 });
+    }) as typeof fetch,
+    schedule: (fn, ms) => {
+      const t = { fn, ms, cancelled: false };
+      timers.push(t);
+      return () => void (t.cancelled = true);
+    },
+  });
+  assert.equal(await r.register(), false);
+  assert.equal(sent.length, 1);
+  assert.equal(timers.length, 1);
+  assert.equal(timers[0]!.ms, 3_600_000, 'a 429 waits out the door one-per-hour window');
+  assert.ok(logs.some((m) => m.includes('answered 429')));
+  timers[0]!.fn();
+  await new Promise((res) => setImmediate(res));
+  assert.equal(sent.length, 2);
+  assert.equal(timers.length, 1, 'no retry after the 202');
+  r.stop();
+});
+
 test('doorWatch and hostRegistrar attach a default AbortSignal to outbound fetches', async () => {
   const signals: Array<AbortSignal | null | undefined> = [];
   const wDefault = doorWatch({
