@@ -283,10 +283,13 @@ test('homeIdOfWebName: reads the home id back from a Host header, whatever its c
   // The Host side accepts the same port spellings as the domain side:
   // a root dot after the port is the same name as one before it.
   assert.equal(homeIdOfWebName('h0123456789abcdef.homes.example.net:443.', 'homes.example.net'), '0123456789abcdef');
-  // A degenerate domain names no home, however the Host is spelled.
+  // A degenerate domain names no home, however the Host is spelled, and
+  // webNameOf publishes no name for one either: the two sides agree.
   for (const domain of ['.', '...', '']) {
     assert.equal(homeIdOfWebName('h0123456789abcdef..', domain), undefined, domain);
     assert.equal(homeIdOfWebName('h0123456789abcdef.', domain), undefined, domain);
+    assert.equal(webNameOf('0123456789abcdef', domain), '', domain);
+    assert.equal(homeIdOfWebName(webNameOf('0123456789abcdef', domain), domain), undefined, domain);
   }
 });
 

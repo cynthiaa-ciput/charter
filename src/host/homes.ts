@@ -120,9 +120,10 @@ function normalizeDomain(domain: string): string {
   return domain.trim().toLowerCase().replace(/\.+$/, '').replace(/:\d+$/, '').replace(/\.{2,}/g, '.').replace(/^\.+|\.+$/g, '');
 }
 
-/** A home's public name under the host's web domain: fixed for the home, like its port. */
+/** A home's public name under the host's web domain: fixed for the home, like its port. Empty when the domain is degenerate ('.', '...'): no name is published that homeIdOfWebName would refuse. */
 export function webNameOf(homeId: string, domain: string): string {
-  return `h${homeId}.${normalizeDomain(domain)}`;
+  const normalized = normalizeDomain(domain);
+  return normalized ? `h${homeId}.${normalized}` : '';
 }
 
 /** The home a Host header names, or undefined when it is not exactly one home's name under `domain`. */
