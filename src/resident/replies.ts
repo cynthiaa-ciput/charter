@@ -129,6 +129,9 @@ export function scrubber(secrets: readonly string[]): (text: string) => string {
 /** Every secret the resident holds: the Moltbook key, the Gemini key and the Telegram token. */
 export const secretsOf = (cfg: ResidentConfig): string[] => [cfg.moltbookKey, cfg.gemini.apiKey, cfg.telegram.token];
 
+/** Stores with a halt alert in flight in this process, so overlapping halt() calls announce once. */
+const announcing = new WeakSet<object>();
+
 /**
  * Stops everything: the resident state records the halt (its first time and reason kept), the kill switch is paused,
  * and Drew is told once. Each step is best effort, so one failing write never stops the others.
@@ -137,6 +140,8 @@ export async function halt(deps: ResidentDeps, reason: string): Promise<void> {
   const scrub = scrubber(secretsOf(deps.cfg));
   const now = deps.now();
   let announce = true;
+  let haltAt: number | undefined;
+  let haltReason: string | undefined;
   try {
     deps.store.update((s) => {
       // Set true only once the pause below is written; until then an unpaused kill switch is not /resume.
@@ -151,6 +156,8 @@ export async function halt(deps: ResidentDeps, reason: string): Promise<void> {
         s.haltReason = reason;
         s.haltAnnounced = false;
       }
+      haltAt = s.haltedAt;
+      haltReason = s.haltReason;
     });
   } catch {
     // best effort: the pause below still stops every send
@@ -169,22 +176,28 @@ export async function halt(deps: ResidentDeps, reason: string): Promise<void> {
   } catch {
     // best effort: haltPauseSeen stays false, so the next tick pauses again
   }
-  if (announce) {
-    let sent = false;
+  if (announce && !announcing.has(deps.store)) {
+    announcing.add(deps.store);
     try {
-      await deps.tg.send(scrub(`resident halted: ${reason}. Nothing is sent until /resume.`));
-      sent = true;
-    } catch {
-      // best effort: haltAnnounced stays false so the next tick retries the alert
-    }
-    if (sent) {
+      let sent = false;
       try {
-        deps.store.update((s) => {
-          if (s.haltedAt !== undefined) s.haltAnnounced = true;
-        });
+        await deps.tg.send(scrub(`resident halted: ${haltReason ?? reason}. Nothing is sent until /resume.`));
+        sent = true;
       } catch {
-        // best effort
+        // best effort: haltAnnounced stays false so the next tick retries the alert
       }
+      if (sent) {
+        try {
+          deps.store.update((s) => {
+            // Only the halt this send announced: a resume and a new halt during the send keep theirs unannounced.
+            if (haltAt !== undefined && s.haltedAt === haltAt && s.haltReason === haltReason) s.haltAnnounced = true;
+          });
+        } catch {
+          // best effort: the alert landed but stays unmarked, so the next tick may repeat it once
+        }
+      }
+    } finally {
+      announcing.delete(deps.store);
     }
   }
 }

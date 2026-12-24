@@ -647,6 +647,42 @@ test('halt leaves haltAnnounced false when Telegram fails and retries until send
   assert.equal(tg.sent.filter((m) => m.startsWith('resident halted')).length, 1);
 });
 
+test('overlapping halt calls announce once, and a new halt during the send stays unannounced', async () => {
+  const { deps, store, tg, setClock } = setup();
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  const origSend = tg.send.bind(tg);
+  tg.send = async (text: string) => {
+    await gate;
+    return origSend(text);
+  };
+  const first = halt(deps, 'first reason');
+  await halt(deps, 'first reason');
+  assert.equal(tg.sent.length, 0);
+  // /resume, then a new halt, while the first alert is still in flight.
+  store.update((s) => {
+    delete s.haltedAt;
+    delete s.haltReason;
+    s.haltAnnounced = false;
+  });
+  setClock(NOW + 5000);
+  store.update((s) => {
+    s.haltedAt = NOW + 5000;
+    s.haltReason = 'second reason';
+    s.haltAnnounced = false;
+  });
+  release();
+  await first;
+  assert.equal(tg.sent.filter((m) => m.includes('first reason')).length, 1);
+  assert.equal(store.get().haltReason, 'second reason');
+  assert.equal(store.get().haltAnnounced, false);
+  // The next tick announces the new halt.
+  tg.send = origSend;
+  await halt(deps, 'second reason');
+  assert.equal(tg.sent.filter((m) => m.includes('second reason')).length, 1);
+  assert.equal(store.get().haltAnnounced, true);
+});
+
 test('a success after two failures resets the streak', async () => {
   let ok = false;
   const { deps, store } = setup({ verify: () => ok });
