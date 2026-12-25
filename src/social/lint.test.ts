@@ -40,6 +40,12 @@ test('reads a radix number as its decimal value, not the digits around the prefi
   rej('A home opened 0b1010 leases.', 'number not in the facts: 10', { facts: { facts: [{ id: 'f', text: '0 homes, 1010 hours.' }], txLinks: [], mentionable: [] } });
   const sheet16: FactSheet = { facts: [{ id: 'f', text: '16 leases opened.' }], txLinks: [], mentionable: [] };
   assert.deepEqual(run('A home opened 0x10 leases.', { facts: sheet16 }), []);
+  // a malformed radix token is not its valid prefix: '0b102' is not the number 2, '0o189' is not 1
+  rej('A home opened 0b102 leases.', 'number not in the facts', { facts: { facts: [{ id: 'f', text: '2 leases opened.' }], txLinks: [], mentionable: [] } });
+  rej('A home opened 0o189 leases.', 'number not in the facts', { facts: { facts: [{ id: 'f', text: '1 lease opened.' }], txLinks: [], mentionable: [] } });
+  // large radix values normalize exactly, not through float rounding
+  const big: FactSheet = { facts: [{ id: 'f', text: '18446744073709551615 leases opened.' }], txLinks: [], mentionable: [] };
+  assert.deepEqual(run('A home opened 0xffffffffffffffff leases.', { facts: big }), []);
 });
 
 test('rejects every dash code point and --', () => {

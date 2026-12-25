@@ -73,11 +73,12 @@ function linkProblem(link: string, ctx: LintCtx): string | undefined {
 function numbersIn(text: string): string[] {
   // an exponent tail is part of the number: without it '1e3' splits into '1' and '3', each separately known (#303);
   // a radix prefix is too: without it '0x10' splits into '0' and '10' and passes when each is separately known,
-  // so radix forms are read whole and normalized to decimal ('0x10' is the number 16)
-  const re = /(?<!\d)-?0[xX][0-9a-fA-F]+|(?<!\d)-?0[bB][01]+|(?<!\d)-?0[oO][0-7]+|(?<!\d)-?\d{1,3}(?:,\d{3})+(?!\d)(?:\.\d+)?(?:[eE][+-]?\d+)?|(?<!\d)-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
+  // so radix forms are read whole and normalized to decimal ('0x10' is the number 16); the trailing boundary
+  // keeps a malformed token like '0b102' from truncating to a valid prefix, and BigInt keeps large values exact
+  const re = /(?<!\d)-?0[xX][0-9a-fA-F]+(?![0-9A-Za-z])|(?<!\d)-?0[bB][01]+(?![0-9A-Za-z])|(?<!\d)-?0[oO][0-7]+(?![0-9A-Za-z])|(?<!\d)-?\d{1,3}(?:,\d{3})+(?!\d)(?:\.\d+)?(?:[eE][+-]?\d+)?|(?<!\d)-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
   return (text.match(re) ?? []).map((n) => {
     const radix = /^(-?)0([xXbBoO])(.+)$/.exec(n);
-    if (radix) return String(parseInt(radix[3]!, { x: 16, b: 2, o: 8 }[radix[2]!.toLowerCase() as 'x' | 'b' | 'o']) * (radix[1] ? -1 : 1));
+    if (radix) return String(BigInt(`0${radix[2]!.toLowerCase()}${radix[3]!}`) * (radix[1] ? -1n : 1n));
     return n.replace(/,/g, '');
   });
 }
