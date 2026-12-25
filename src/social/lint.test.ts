@@ -34,6 +34,13 @@ test('rejects exponent notation split into separately-known numbers', () => {
   assert.deepEqual(run('1.5 per hour, 3 slots', { facts: decFacts }), []);
 });
 
+test('reads an underscore-grouped number as its whole value, not the groups around the underscore', () => {
+  const sheet: FactSheet = { facts: [{ id: 'f', text: '1 home, 000 slots.' }], txLinks: [], mentionable: [] };
+  rej('1_000 leases', 'number not in the facts: 1000', { facts: sheet });
+  const sheetWhole: FactSheet = { facts: [{ id: 'f', text: '1000 leases.' }], txLinks: [], mentionable: [] };
+  assert.deepEqual(run('1_000 leases', { facts: sheetWhole }), []);
+});
+
 test('rejects every dash code point and --', () => {
   for (const d of ['\u2012', '\u2013', '\u2014', '\u2015', '--']) rej(`a ${d} b`, 'contains a dash');
 });
