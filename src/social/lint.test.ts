@@ -34,6 +34,14 @@ test('rejects exponent notation split into separately-known numbers', () => {
   assert.deepEqual(run('1.5 per hour, 3 slots', { facts: decFacts }), []);
 });
 
+test('reads a radix number as its decimal value, not the digits around the prefix', () => {
+  const sheet: FactSheet = { facts: [{ id: 'f', text: '0 homes, 10 leases, 1010 hours.' }], txLinks: [], mentionable: [] };
+  rej('A home opened 0x10 leases.', 'number not in the facts: 16', { facts: sheet });
+  rej('A home opened 0b1010 leases.', 'number not in the facts: 10', { facts: { facts: [{ id: 'f', text: '0 homes, 1010 hours.' }], txLinks: [], mentionable: [] } });
+  const sheet16: FactSheet = { facts: [{ id: 'f', text: '16 leases opened.' }], txLinks: [], mentionable: [] };
+  assert.deepEqual(run('A home opened 0x10 leases.', { facts: sheet16 }), []);
+});
+
 test('rejects every dash code point and --', () => {
   for (const d of ['\u2012', '\u2013', '\u2014', '\u2015', '--']) rej(`a ${d} b`, 'contains a dash');
 });

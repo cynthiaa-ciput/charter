@@ -71,9 +71,15 @@ function linkProblem(link: string, ctx: LintCtx): string | undefined {
 
 /** Numbers, with a leading minus when it directly precedes the digits and is not itself preceded by a digit (so a range like 5-10 still reads 5 and 10, and a date like 2026-12-06 stays unsigned). Commas are removed only inside proper thousands groups, any other comma separates numbers. */
 function numbersIn(text: string): string[] {
-  // an exponent tail is part of the number: without it '1e3' splits into '1' and '3', each separately known (#303)
-  const re = /(?<!\d)-?\d{1,3}(?:,\d{3})+(?!\d)(?:\.\d+)?(?:[eE][+-]?\d+)?|(?<!\d)-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
-  return (text.match(re) ?? []).map((n) => n.replace(/,/g, ''));
+  // an exponent tail is part of the number: without it '1e3' splits into '1' and '3', each separately known (#303);
+  // a radix prefix is too: without it '0x10' splits into '0' and '10' and passes when each is separately known,
+  // so radix forms are read whole and normalized to decimal ('0x10' is the number 16)
+  const re = /(?<!\d)-?0[xX][0-9a-fA-F]+|(?<!\d)-?0[bB][01]+|(?<!\d)-?0[oO][0-7]+|(?<!\d)-?\d{1,3}(?:,\d{3})+(?!\d)(?:\.\d+)?(?:[eE][+-]?\d+)?|(?<!\d)-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
+  return (text.match(re) ?? []).map((n) => {
+    const radix = /^(-?)0([xXbBoO])(.+)$/.exec(n);
+    if (radix) return String(parseInt(radix[3]!, { x: 16, b: 2, o: 8 }[radix[2]!.toLowerCase() as 'x' | 'b' | 'o']) * (radix[1] ? -1 : 1));
+    return n.replace(/,/g, '');
+  });
 }
 
 /**
